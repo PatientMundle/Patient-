@@ -51,8 +51,8 @@ th,td{padding:6px 4px;text-align:center;border-bottom:1px solid var(--bd)}th:fir
 <body>
 <main>
 <h1>Ma routine du jour</h1>
-<button class="big" id="install" hidden>Installer l’application</button>
-<p class="mut" id="iosh" hidden>Sur iPhone : touche Partager, puis « Sur l’écran d’accueil ».</p>
+<button class="big" id="install" type="button" aria-controls="install-help">Installer sur mon téléphone</button>
+<p class="mut" id="install-help" role="status" aria-live="polite" hidden></p>
 <p class="mut" id="date"></p>
 <div class="cmr"><button id="dprev">◀</button><input type="date" id="dsel"><button id="dnext">▶</button><button id="dtoday">Aujourd’hui</button></div>
 <div class="card"><p class="mut" style="margin:0 0 6px">Ma plage de devoir du jour</p>
@@ -202,11 +202,38 @@ function toText(p){return 'Bilan de la semaine (O oui, P partiellement, N non)\n
 $('#copy').onclick=()=>{const t=toText(payload()),a=$('#bt');a.value=t;a.hidden=false;a.select();try{navigator.clipboard.writeText(t).then(()=>{$('#smsg').textContent='Bilan copié. Colle-le dans le chat.'},()=>{$('#smsg').textContent='Sélectionne le texte ci-dessus et copie-le.'})}catch(e){$('#smsg').textContent='Sélectionne le texte ci-dessus et copie-le.'}};
 function tmh(e){const x=e.target.dataset;if(!x)return;const k=x.ta||x.tb||x.tr;if(!k)return;const d=day();d.t[k]=d.t[k]||{};d.t[k][x.ta?'a':x.tb?'b':'r']=e.target.value;save()}
 document.addEventListener('input',tmh);document.addEventListener('change',tmh);
-let dp=null;const standalone=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone;
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;if(!standalone)$('#install').hidden=false});
-$('#install').onclick=async()=>{if(!dp)return;dp.prompt();try{await dp.userChoice}catch(e){}dp=null;$('#install').hidden=true};
-addEventListener('appinstalled',()=>{$('#install').hidden=true});
-if(/iphone|ipad|ipod/i.test(navigator.userAgent||'')&&!standalone)$('#iosh').hidden=false;
+// L'installation ne modifie ni les données ni le fonctionnement de la routine.
+let dp=null, installing=false, installed=false;
+const installBtn=$('#install'), installHelp=$('#install-help');
+const displayMode=window.matchMedia('(display-mode: standalone)');
+const isInstalled=()=>installed||displayMode.matches||navigator.standalone===true;
+const ios=()=>/iphone|ipad|ipod/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function installMessage(message){installHelp.textContent=message;installHelp.hidden=false}
+function manualInstall(){
+  if(ios())return 'Sur iPhone ou iPad, ouvre cette page dans Safari, touche Partager, puis Sur l’écran d’accueil et Ajouter.';
+  if(/android/i.test(navigator.userAgent||''))return 'Sur Android, ouvre cette page dans Chrome. Touche ⋮, puis Installer l’application ou Ajouter à l’écran d’accueil.';
+  return 'Dans Chrome ou Edge, ouvre le menu du navigateur et choisis Installer l’application. Sur téléphone, ouvre ce lien dans Chrome ou Safari.';
+}
+function refreshInstall(){
+  installBtn.hidden=isInstalled();
+  if(isInstalled())installHelp.hidden=true;
+}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;refreshInstall()});
+installBtn.onclick=async()=>{
+  if(installing||isInstalled())return;
+  if(!dp){installMessage(manualInstall());return}
+  const prompt=dp;dp=null;installing=true;installBtn.disabled=true;
+  try{
+    await prompt.prompt();
+    const choice=await prompt.userChoice;
+    if(choice.outcome==='accepted'){installMessage('Installation demandée. Confirme si ton téléphone te le propose.')}
+    else{installMessage('Installation annulée. '+manualInstall())}
+  }catch(e){installMessage(manualInstall())}
+  finally{installing=false;installBtn.disabled=false;refreshInstall()}
+};
+addEventListener('appinstalled',()=>{installed=true;dp=null;refreshInstall()});
+if(displayMode.addEventListener)displayMode.addEventListener('change',refreshInstall);
+refreshInstall();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 function plh(e){const i=e.target.id;if(i!=='pa'&&i!=='pb')return;const d=day();d.pl=d.pl||{};d.pl[i==='pa'?'a':'b']=e.target.value;save();render()}
 document.addEventListener('change',plh);
