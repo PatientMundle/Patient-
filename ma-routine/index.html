@@ -104,6 +104,15 @@ th,td{padding:6px 4px;text-align:center;border-bottom:1px solid var(--bd)}th:fir
 <div class="wk" id="week"></div>
 <h2>Bilan de la semaine</h2>
 <button class="sec" id="copy">Copier le bilan</button>
+<button class="big" id="send-claude" type="button" aria-controls="claude-options">Envoyer mon bilan à Claude</button>
+<section class="card" id="claude-options" hidden>
+  <p class="mut">Vérifie le texte avant de le transmettre. Tu peux retirer les détails personnels que tu ne veux pas partager.</p>
+  <textarea id="claude-text" aria-label="Bilan à transmettre à Claude" rows="8"></textarea>
+  <button class="sec" id="claude-share" type="button" hidden>Partager vers l’application Claude</button>
+  <button class="sec" id="claude-open" type="button">Copier et ouvrir Claude</button>
+  <p class="mut" id="claude-status" role="status" aria-live="polite"></p>
+  <a id="claude-link" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer" hidden>Ouvrir Claude dans le navigateur</a>
+</section>
 <textarea id="bt" readonly hidden></textarea>
 <p class="mut" id="smsg"></p>
 <h2>Journal des chutes</h2>
@@ -200,6 +209,39 @@ function payload(){for(const [n,lg] of [[60,1],[60,0],[30,0],[0,0]]){
   if(JSON.stringify(p).length<3000||n===0)return p}}
 function toText(p){return 'Bilan de la semaine (O oui, P partiellement, N non)\nRésumé : '+IT.map(([k,l])=>l+' '+p.resume[k]).join(', ')+'\n'+p.jours.map(r=>r.j+' : '+IT.map(([k,l])=>l+' '+(r[k]||'–')+(r.heures&&r.heures[k]?' ('+r.heures[k]+')':'')).join(', ')+' | pensées '+r.pensees+', réflexes '+r.reflexes+', chutes '+r.chutes+(r.sommeil?' | sommeil : réveil '+(r.sommeil.reveil||'?')+', coucher '+(r.sommeil.coucher||'?'):'')+(r.phrase_devotion?' | dévotion : '+r.phrase_devotion:'')+(r.phrase_reunion?' | réunion : '+r.phrase_reunion:'')+(r.notes?' | notes : '+IT.filter(([k])=>r.notes[k]).map(([k,l])=>l+' = '+r.notes[k]).join(' ; '):'')).join('\n')+(p.chutes?'\nChutes notées :\n'+p.chutes.map(c=>c.filter(Boolean).join(' · ')).join('\n'):'')}
 $('#copy').onclick=()=>{const t=toText(payload()),a=$('#bt');a.value=t;a.hidden=false;a.select();try{navigator.clipboard.writeText(t).then(()=>{$('#smsg').textContent='Bilan copié. Colle-le dans le chat.'},()=>{$('#smsg').textContent='Sélectionne le texte ci-dessus et copie-le.'})}catch(e){$('#smsg').textContent='Sélectionne le texte ci-dessus et copie-le.'}};
+// Le partage est volontaire. Le texte reste local jusqu'au choix de l'utilisateur.
+const claudeOptions=$('#claude-options'),claudeText=$('#claude-text'),claudeStatus=$('#claude-status'),claudeLink=$('#claude-link'),claudeShare=$('#claude-share');
+function claudeMessage(){return 'Voici mon bilan de la semaine. Aide-moi à faire le point avec bienveillance, à repérer ce qui m’aide et à proposer des objectifs concrets et réalistes pour la suite.\n\n'+toText(payload())}
+$('#send-claude').onclick=()=>{
+  claudeText.value=claudeMessage();
+  claudeOptions.hidden=false;
+  claudeLink.hidden=false;
+  claudeShare.hidden=typeof navigator.share!=='function';
+  claudeStatus.textContent='Choisis le partage si Claude apparaît dans les applications, ou copie le bilan et ouvre Claude.';
+};
+claudeShare.onclick=async()=>{
+  const text=claudeText.value.trim();
+  if(!text){claudeStatus.textContent='Le bilan est vide.';return}
+  try{
+    await navigator.share({title:'Mon bilan hebdomadaire',text});
+    claudeStatus.textContent='Partage demandé. Vérifie le texte dans l’application choisie avant de l’envoyer.';
+  }catch(e){claudeStatus.textContent=e.name==='AbortError'?'Partage annulé. Rien n’a été envoyé par Ma Routine.':'Partage indisponible. Utilise Copier et ouvrir Claude.'}
+};
+$('#claude-open').onclick=async()=>{
+  const text=claudeText.value.trim();
+  if(!text){claudeStatus.textContent='Le bilan est vide.';return}
+  // Aucun bilan dans une URL, dans un historique de navigation ou dans un serveur intermédiaire.
+  let copied=false;
+  try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);copied=true}}catch(e){}
+  if(!copied){
+    claudeText.focus();claudeText.select();claudeStatus.textContent='Copie le texte sélectionné, puis touche Ouvrir Claude dans le navigateur.';
+    claudeLink.hidden=false;return;
+  }
+  claudeStatus.textContent='Bilan copié. Dans Claude, colle le texte et appuie sur Envoyer.';
+  // Une ouverture refusée par le navigateur n'empêche pas la copie ni le lien manuel.
+  try{window.open(claudeLink.href,'_blank','noopener,noreferrer')}catch(e){}
+  claudeLink.hidden=false;
+};
 function tmh(e){const x=e.target.dataset;if(!x)return;const k=x.ta||x.tb||x.tr;if(!k)return;const d=day();d.t[k]=d.t[k]||{};d.t[k][x.ta?'a':x.tb?'b':'r']=e.target.value;save()}
 document.addEventListener('input',tmh);document.addEventListener('change',tmh);
 // L'installation ne modifie ni les données ni le fonctionnement de la routine.
